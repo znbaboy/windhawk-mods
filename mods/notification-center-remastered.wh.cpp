@@ -2,7 +2,7 @@
 // @id              notification-center-remastered
 // @name            Notification Center Remastered
 // @description     Notification center with app groups newest at the bottom, calendar-style cards and in-panel settings
-// @version         1.12.3
+// @version         1.12.4
 // @author          znbaboy
 // @github          https://github.com/znbaboy
 // @include         ShellExperienceHost.exe
@@ -18,6 +18,8 @@
 > ⚠️ 100% vibe coded with Claude.
 
 A cleaner Windows 11 notification center, native look kept.
+
+![Notification center](https://raw.githubusercontent.com/znbaboy/windhawk-mods/notification-center-remastered-assets/panel.png)
 
 - **Newest at the bottom**: the newest app's notifications sit at the bottom,
   next to the bar. A stack opens downward below its newest card, which stays
@@ -35,6 +37,10 @@ A cleaner Windows 11 notification center, native look kept.
 - **No accidental dismissals**: middle-click doesn't dismiss.
 - **Focus hidden** under the calendar (can be turned off).
 - **Settings in the panel**: the gear next to the calendar's arrow.
+
+| Settings | Event reminder |
+|---|---|
+| ![Settings](https://raw.githubusercontent.com/znbaboy/windhawk-mods/notification-center-remastered-assets/settings.png) | ![Event reminder](https://raw.githubusercontent.com/znbaboy/windhawk-mods/notification-center-remastered-assets/reminder.png) |
 
 ## Notes
 - If nothing changes after installing, end **ShellExperienceHost.exe** in
@@ -1637,6 +1643,11 @@ class FlatList : public std::enable_shared_from_this<FlatList> {
     }
 
    public:
+    // The bar under the list moved (the calendar below it collapsed or
+    // expanded): the space above the cards is measured to the bar, so
+    // measure again, or the cards stay where the bar used to be.
+    void BarMoved() { QueueScan(); }
+
     // A press on a card (its "+N"/"See fewer" button, or the card itself):
     // hold it where it is right away, before Windows scrolls or changes
     // anything (Windows scrolls a stack's top into view on "See fewer").
@@ -5251,6 +5262,7 @@ struct PanelExtras {
     winrt::weak_ref<wuxc::Primitives::ToggleButton> dndToggle;
     winrt::event_token layoutToken{};
     winrt::weak_ref<wux::FrameworkElement> layoutPanel;
+    double barTop = NAN;  // The bar's top in the window, last layout.
     // Windows' own values of everything changed on its elements, put back
     // exactly as they were (clearing them instead wiped values Windows set
     // in its markup, so the bar came back wrong after a settings change).
@@ -5925,6 +5937,19 @@ void MoveBanner(wux::FrameworkElement const& panel, PanelExtras& extras) {
                     for (auto& e : t_panelExtras) {
                         if (e.panel.get() == p) {
                             UpdateBarTitle(p, e);
+                            if (auto bar = ChildByName(
+                                    p, L"NotificationCenterTopBanner")) {
+                                double y = bar.TransformToVisual(nullptr)
+                                               .TransformPoint({0, 0})
+                                               .Y;
+                                if (!std::isnan(e.barTop) &&
+                                    std::abs(y - e.barTop) > 0.5) {
+                                    for (auto& f : t_flatLists) {
+                                        f->BarMoved();
+                                    }
+                                }
+                                e.barTop = y;
+                            }
                             break;
                         }
                     }
